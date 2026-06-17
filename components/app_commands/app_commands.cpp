@@ -704,7 +704,18 @@ static int wizard_answer(Output &out, const char *answer)
         if (!parse_gpio_or_skip_text(answer, gpio, true)) { out.write("Enter GPIO or -1 for ADC CH1.\n"); return 1; }
         s_wizard.adc.ch1_gpio = gpio; s_wizard.step = WizardStep::AdcClock; break;
     case WizardStep::AdcClock:
-        { char *end = nullptr; unsigned long v = strtoul(answer, &end, 10); if (!end || *end != 0) { out.write("Enter ADC SPI clock in Hz.\n"); return 1; } hz = static_cast<uint32_t>(v); s_wizard.adc_spi_hz = hz; if (hz > 900000U) out.write("Warning: at 3.3VDC this may be an overclock depending on timing margin and source impedance.\n"); s_wizard.step = WizardStep::AdcConfirm; }
+        { char *end = nullptr; unsigned long v = strtoul(answer, &end, 10); if (!end || *end != 0) { out.write("Enter ADC SPI clock in Hz.\n"); return 1; } hz = static_cast<uint32_t>(v); s_wizard.adc_spi_hz = hz; if (hz > 900000U) out.write("Warning: at 3.3VDC this may be an overclock depending on timing margin and source impedance.\n"); s_wizard.step = WizardStep::AdcProtocolFeedback; }
+        break;
+    case WizardStep::AdcProtocolFeedback:
+        if (!parse_yes_no_text(answer, yn)) { out.write("Answer yes or no for ADC protocol feedback.\n"); return 1; }
+        s_wizard.cfg.adc_protocol_feedback_required[0] = yn;
+        s_wizard.step = WizardStep::AdcVerification;
+        break;
+    case WizardStep::AdcVerification:
+        if (strcmp(answer, "spi-read") == 0 || strcmp(answer, "read") == 0) s_wizard.cfg.adc_verification_level[0] = app_audio_io::VerificationLevel::SpiRead;
+        else if (strcmp(answer, "driver-only") == 0 || strcmp(answer, "driver") == 0) s_wizard.cfg.adc_verification_level[0] = app_audio_io::VerificationLevel::DriverOnly;
+        else { out.write("Answer driver-only or spi-read.\n"); return 1; }
+        s_wizard.step = WizardStep::AdcConfirm;
         break;
     default:
         break;
@@ -768,11 +779,13 @@ static int cmd_audio_wizard(Output &out, int argc, char **argv)
             wizard_start(WizardDevice::Dac);
         } else if (strcmp(argv[3], "adc") == 0) {
             wizard_start(WizardDevice::Adc);
+            if (argc >= 5 && strcmp(argv[4], "mcp3002") == 0) s_wizard.cfg.adc_driver[0] = app_audio_io::AdcDriver::MCP3002;
+            else s_wizard.cfg.adc_driver[0] = app_audio_io::AdcDriver::MCP3202;
         } else {
             out.write("use 'dac' or 'adc'\n");
             return 1;
         }
-        out.printf("Started %s wizard\n%s\n", s_wizard.device == WizardDevice::Dac ? "MCP4922 DAC" : "MCP3202 ADC", wizard_step_prompt());
+        out.printf("Started %s wizard\n%s\n", s_wizard.device == WizardDevice::Dac ? "MCP4922 DAC" : wizard_adc_driver_name(), wizard_step_prompt());
         return 0;
     }
 
