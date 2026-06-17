@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ESP32-P4 WebBridge</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="card hero">
+      <div>
+        <h1>ESP32-P4 WebBridge</h1>
+        <p id="status">loading status...</p>
+      </div>
+      <div class="row">
+        <button id="openFileManager">File Manager</button>
+        <button id="openGPIO">GPIO Control</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Terminal</h2>
+      <pre id="terminal" class="terminal">WebSocket terminal connecting...</pre>
+      <div class="row">
+        <input id="cmd" placeholder="command" autocomplete="off">
+        <button id="runCmd">Run</button>
+        <button id="clearTerm">Clear</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="fileManagerModal" class="modal hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>LittleFS File Manager</h2>
+        <button id="closeFileManager">Close</button>
+      </div>
+      <div id="fileManager"></div>
+    </div>
+  </div>
+
+  <div id="gpioModal" class="modal hidden">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>GPIO Control</h2>
+        <button id="closeGPIO">Close</button>
+      </div>
+      <div id="gpioContainer"></div>
+    </div>
+  </div>
+
+  <script src="/file-manager.js"></script>
+  <script src="/GPIOInterface.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

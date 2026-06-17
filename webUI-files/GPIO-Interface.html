@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32-P4-ETH GPIO Interface</title>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --board-color: #161b22;
+            --text-color: #c9d1d9;
+            --color-power: #ff4d4d;
+            --color-gnd: #000000;
+            --color-gpio: #4df36b;
+            --color-sys: #ffb3d9;
+            --color-eth: #ffffaa;
+            --border-radius: 4px;
+        }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 40px 20px;
+            box-sizing: border-box;
+            user-select: none;
+            overflow: auto;
+        }
+        .board {
+            background-color: var(--board-color);
+            padding: 60px 30px;
+            border-radius: 24px;
+            box-shadow: 0 0 60px rgba(0,0,0,0.8), inset 0 0 10px rgba(255,255,255,0.05);
+            position: relative;
+            display: flex;
+            gap: 40px;
+            border: 2px solid #30363d;
+            box-sizing: border-box;
+            min-width: min-content;
+        }
+        .connector {
+            background: linear-gradient(145deg, #30363d, #161b22);
+            border: 2px solid #30363d;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 11px;
+            color: #8b949e;
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            border-radius: 4px;
+        }
+        .usb-c { width: 60px; height: 25px; top: -14px; }
+        .rj45-port { width: 90px; height: 70px; bottom: -40px; }
+        
+        .header { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 5px; 
+        }
+        
+        .pin {
+            display: grid;
+            align-items: center;
+            gap: 10px;
+            height: 26px;
+            cursor: pointer;
+            padding: 0 6px;
+            border-radius: var(--border-radius);
+            box-sizing: border-box;
+        }
+        
+        /* Left header: Text tightly aligned right, ending with the dot */
+        .left .pin {
+            grid-template-columns: minmax(80px, max-content) 14px;
+            text-align: right;
+        }
+        
+        /* Right header: Starting with the dot, text tightly aligned left */
+        .right .pin {
+            grid-template-columns: 14px minmax(80px, max-content);
+            text-align: left;
+        }
+        
+        .pin.no-click { cursor: default; }
+        .pin:not(.no-click):hover { background-color: rgba(255,255,255,0.08); }
+        
+        .pin-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.15);
+            box-sizing: border-box;
+        }
+        .pin-label {
+            font-size: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 500;
+            color: #8b949e;
+            white-space: nowrap;
+        }
+        .pin:hover .pin-label { color: #fff; }
+        .pin.no-click:hover .pin-label { color: #8b949e; }
+        
+        .power { background-color: var(--color-power); box-shadow: 0 0 6px var(--color-power); }
+        .gnd { background-color: var(--color-gnd); box-shadow: 0 0 6px rgba(255,255,255,0.1); border-color: #30363d; }
+        .gpio { background-color: var(--color-gpio); box-shadow: 0 0 6px var(--color-gpio); }
+        .sys { background-color: var(--color-sys); box-shadow: 0 0 6px var(--color-sys); }
+        .eth { background-color: var(--color-eth); box-shadow: 0 0 6px var(--color-eth); }
+        
+        #overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            backdrop-filter: blur(8px);
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .panel {
+            background-color: #161b22;
+            padding: 30px;
+            border-radius: 20px;
+            border: 1px solid #30363d;
+            width: 320px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+        }
+        .panel h2 { margin-top: 0; font-size: 22px; color: var(--color-gpio); font-family: 'JetBrains Mono', monospace; }
+        .control-group { margin: 25px 0; display: flex; flex-direction: column; gap: 12px; }
+        .control-group span { font-size: 14px; color: #8b949e; text-align: left; margin-left: 5px; }
+        .btn-group { display: flex; gap: 8px; justify-content: center; }
+        button {
+            padding: 10px 15px;
+            background: #21262d;
+            border: 1px solid #30363d;
+            color: #c9d1d9;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            transition: 0.2s;
+            flex: 1;
+        }
+        button:hover { background-color: #30363d; border-color: #8b949e; }
+        button.active { background-color: var(--color-gpio); color: #000; font-weight: bold; border-color: #fff; }
+        .close-btn { margin-top: 20px; width: 100%; background: #21262d; color: #ff7b72; }
+        .close-btn:hover { background-color: #30363d; color: #ff4d4d; }
+    </style>
+</head>
+<body>
+
+    <div class="board">
+        <div class="connector usb-c">USB-C</div>
+        <div class="connector rj45-port">RJ45</div>
+        <div class="header left" id="left-header"></div>
+        <div class="header right" id="right-header"></div>
+    </div>
+
+    <div id="overlay">
+        <div class="panel">
+            <h2 id="pin-title">GPIO XX</h2>
+            <div class="control-group">
+                <span>Mode:</span>
+                <div class="btn-group">
+                    <button onclick="setMode('FLOATING')" id="btn-floating">FLOATING</button>
+                    <button onclick="setMode('IN')" id="btn-in">IN</button>
+                    <button onclick="setMode('OUT')" id="btn-out">OUT</button>
+                </div>
+            </div>
+            <div class="control-group">
+                <span>Value:</span>
+                <div class="btn-group" id="val-group">
+                    <button onclick="setValue('LOW')" id="btn-low">LOW</button>
+                    <button onclick="setValue('HIGH')" id="btn-high">HIGH</button>
+                </div>
+            </div>
+            <button class="close-btn" onclick="closePanel()">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        const leftPins = [
+            { id: 'GPIO54', label: 'GPIO 54', type: 'gpio' }, { id: 'GPIO19', label: 'GPIO 19', type: 'gpio' },
+            { id: null, label: 'GND', type: 'gnd' }, { id: 'GPIO18', label: 'GPIO 18', type: 'gpio' },
+            { id: 'GPIO17', label: 'GPIO 17', type: 'gpio' }, { id: 'GPIO16', label: 'GPIO 16', type: 'gpio' },
+            { id: 'GPIO15', label: 'GPIO 15', type: 'gpio' }, { id: null, label: 'GND', type: 'gnd' },
+            { id: 'GPIO14', label: 'GPIO 14', type: 'gpio' }, { id: 'GPIO6', label: 'GPIO 6', type: 'gpio' },
+            { id: 'GPIO5', label: 'GPIO 5', type: 'gpio' }, { id: 'GPIO4', label: 'GPIO 4', type: 'gpio' },
+            { id: null, label: 'GND', type: 'gnd' }, { id: 'GPIO3', label: 'GPIO 3', type: 'gpio' },
+            { id: 'GPIO2', label: 'GPIO 2', type: 'gpio' }, { id: 'GPIO8', label: 'SCL / GPIO 8', type: 'gpio' },
+            { id: 'GPIO7', label: 'SDA / GPIO 7', type: 'gpio' }, { id: null, label: 'GND', type: 'gnd' },
+            { id: 'GPIO24', label: 'DM / GPIO 24', type: 'gpio' }, { id: 'GPIO25', label: 'DP / GPIO 25', type: 'gpio' }
+        ];
+
+        const rightPins = [
+            { id: null, label: 'VBUS', type: 'power' }, { id: null, label: 'VSYS', type: 'power' },
+            { id: null, label: 'GND', type: 'gnd' }, { id: null, label: 'EN', type: 'sys' },
+            { id: null, label: '3V3', type: 'power' }, { id: 'GPIO20', label: 'GPIO 20', type: 'gpio' },
+            { id: 'GPIO21', label: 'GPIO 21', type: 'gpio' }, { id: null, label: 'GND', type: 'gnd' },
+            { id: 'GPIO22', label: 'GPIO 22', type: 'gpio' }, { id: 'GPIO23', label: 'GPIO 23', type: 'gpio' },
+            { id: null, label: 'RUN', type: 'sys' }, { id: 'GPIO26', label: 'GPIO 26', type: 'gpio' },
+            { id: null, label: 'GND', type: 'gnd' }, { id: 'GPIO27', label: 'GPIO 27', type: 'gpio' },
+            { id: 'GPIO32', label: 'GPIO 32', type: 'gpio' }, { id: 'GPIO33', label: 'GPIO 33', type: 'gpio' },
+            { id: 'GPIO46', label: 'GPIO 46', type: 'gpio' }, { id: null, label: 'GND', type: 'gnd' },
+            { id: 'GPIO47', label: 'GPIO 47', type: 'gpio' }, { id: 'GPIO48', label: 'GPIO 48', type: 'gpio' }
+        ];
+
+        let currentPin = null;
+        const pinStates = {};
+
+        function renderHeaders() {
+            const leftHtml = leftPins.map(p => `
+                <div class="pin ${p.id ? '' : 'no-click'}" ${p.id ? `onclick="openPin('${p.id}')"` : ''}>
+                    <span class="pin-label">${p.label}</span>
+                    <div class="pin-dot ${p.type}"></div>
+                </div>`).join('');
+
+            const rightHtml = rightPins.map(p => `
+                <div class="pin ${p.id ? '' : 'no-click'}" ${p.id ? `onclick="openPin('${p.id}')"` : ''}>
+                    <div class="pin-dot ${p.type}"></div>
+                    <span class="pin-label">${p.label}</span>
+                </div>`).join('');
+
+            document.getElementById('left-header').innerHTML = leftHtml;
+            document.getElementById('right-header').innerHTML = rightHtml;
+        }
+
+        function openPin(pinId) {
+            currentPin = pinId;
+            document.getElementById('pin-title').innerText = pinId;
+            document.getElementById('overlay').style.display = 'flex';
+            if (!pinStates[pinId]) pinStates[pinId] = { mode: 'FLOATING', value: 'LOW' };
+            updatePanelUI();
+        }
+
+        function closePanel() {
+            document.getElementById('overlay').style.display = 'none';
+            currentPin = null;
+        }
+
+        function setMode(mode) {
+            pinStates[currentPin].mode = mode;
+            updatePanelUI();
+            console.log(`API CALL: SET ${currentPin} MODE ${mode}`);
+        }
+
+        function setValue(val) {
+            pinStates[currentPin].value = val;
+            updatePanelUI();
+            console.log(`API CALL: SET ${currentPin} VALUE ${val}`);
+        }
+
+        function updatePanelUI() {
+            const state = pinStates[currentPin];
+            document.getElementById('btn-floating').className = state.mode === 'FLOATING' ? 'active' : '';
+            document.getElementById('btn-in').className = state.mode === 'IN' ? 'active' : '';
+            document.getElementById('btn-out').className = state.mode === 'OUT' ? 'active' : '';
+            document.getElementById('btn-low').className = state.value === 'LOW' ? 'active' : '';
+            document.getElementById('btn-high').className = state.value === 'HIGH' ? 'active' : '';
+            
+            const isDisabled = state.mode === 'FLOATING';
+            for (let btn of document.getElementById('val-group').getElementsByTagName('button')) {
+                btn.style.opacity = isDisabled ? '0.3' : '1';
+                btn.style.pointerEvents = isDisabled ? 'none' : 'auto';
+            }
+        }
+
+        window.onload = renderHeaders;
+    </script>
+</body>
+</html> 
